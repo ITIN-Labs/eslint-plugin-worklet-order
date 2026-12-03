@@ -16,6 +16,15 @@ export default [
 ];
 ```
 
+The package is an ES module, so in a CommonJS config the plugin is the `default` of what `require` returns:
+
+```js
+// eslint.config.cjs
+const workletOrder = require('@itin-labs/eslint-plugin-worklet-order').default;
+
+module.exports = [workletOrder.configs.recommended];
+```
+
 It's for anyone writing worklets as plain functions at the top of a module, which is the usual way to share math between gesture handlers and animated styles.
 
 ## The problem
