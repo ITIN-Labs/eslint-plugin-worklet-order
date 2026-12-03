@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 import { describe, it } from 'node:test';
 import { Linter, type RuleTester } from 'eslint';
 import plugin from '../src/index.ts';
-import { jsCases, tsCases } from './cases.ts';
+import { flowCases, flowParser, jsCases, tsCases } from './cases.ts';
 
 interface BabelNode {
   type: string;
@@ -71,18 +71,26 @@ function factoryOf(node: BabelNode): { captured: string[] } | undefined {
   return { captured };
 }
 
+function isTypeScript(test: RuleTester.ValidTestCase): boolean {
+  const parser = (test.languageOptions as { parser?: unknown } | undefined)?.parser;
+  return parser !== undefined && parser !== flowParser;
+}
+
 function babelTruth(babel: Babel, workletsPlugin: string, test: RuleTester.ValidTestCase) {
   const options = test.languageOptions as { parser?: unknown; sourceType?: string } | undefined;
-  const isTs = options?.parser !== undefined;
+  const isTs = isTypeScript(test);
   const sourceType = options?.sourceType === 'module' || options?.sourceType === undefined ? 'module' : 'script';
+  // The plugin compiles each worklet's code again with its own presets, so it needs the Flow
+  // preset too; without it a Flow annotation inside a worklet fails the build.
+  const flowPreset = options?.parser === flowParser ? [require.resolve('@babel/preset-flow')] : [];
   const output = babel.transformSync(test.code, {
     filename: isTs ? '/app/case.ts' : '/app/case.js',
     babelrc: false,
     configFile: false,
     cwd: '/app',
     sourceType,
-    presets: isTs ? [[require.resolve('@babel/preset-typescript'), { allowDeclareFields: true }]] : [],
-    plugins: [[workletsPlugin, { omitNativeOnlyData: true }]],
+    presets: isTs ? [[require.resolve('@babel/preset-typescript'), { allowDeclareFields: true }]] : flowPreset,
+    plugins: [[workletsPlugin, { omitNativeOnlyData: true, extraPresets: flowPreset }]],
   });
   // Nodes the plugin creates have no source positions, so the output is parsed again.
   const ast = output && babel.parseSync(output.code, { babelrc: false, configFile: false, sourceType });
@@ -118,11 +126,10 @@ function babelTruth(babel: Babel, workletsPlugin: string, test: RuleTester.Valid
 
 function ruleReports(test: RuleTester.ValidTestCase) {
   const linter = new Linter();
-  const options = (test.languageOptions ?? {}) as { parser?: unknown };
   const messages = linter.verify(
     test.code,
     [{ files: ['**/*.js', '**/*.ts'], languageOptions: test.languageOptions ?? {} }, plugin.configs.recommended],
-    { filename: options.parser ? 'case.ts' : 'case.js' },
+    { filename: isTypeScript(test) ? 'case.ts' : 'case.js' },
   );
   const captures = new Set<string>();
   const usedAbove = new Set<string>();
@@ -136,7 +143,7 @@ function ruleReports(test: RuleTester.ValidTestCase) {
 }
 
 describe('no-capture-before-define against the Babel plugin', { skip: loaded ? false : 'plugin not installed' }, () => {
-  const all = [...jsCases.valid, ...jsCases.invalid, ...tsCases.valid, ...tsCases.invalid];
+  const all = [jsCases, tsCases, flowCases].flatMap((cases) => [...cases.valid, ...cases.invalid]);
   for (const test of all) {
     // The plugin parses each worklet's source again without JSX, which a real app's React preset
     // has already compiled away; that's outside what this test sets up.

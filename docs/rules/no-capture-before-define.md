@@ -118,7 +118,11 @@ function Card() {
 const LATER = 1;
 ```
 
-Uses inside TypeScript types (`typeof x`, `as Shape`, type arguments, `implements`), JSX element names and names shadowed by a parameter or local variable aren't captured by the plugin, so they aren't reported either. Nor is a variable the worklet only assigns to, with `=`, `+=` and the like, or as a destructuring target. `x++` and a `for (x of ...)` target do read the variable, and the plugin captures them. Configured globals and other names with no declaration in the file are captured, but they already exist when the module loads, so they're safe. `declare` statements are erased at build time and never reported. A worklet with a `'no-worklet-closure'` directive captures nothing in the plugin's default mode, so it isn't checked.
+Uses inside TypeScript types (`typeof x`, `as Shape`, type arguments, `implements`), JSX element names and names shadowed by a parameter or local variable aren't captured by the plugin, so they aren't reported either. Nor is a variable the worklet only assigns to, with `=`, `+=` and the like, or as a destructuring target. `x++` and a `for (x of ...)` target do read the variable, and the plugin captures them. Configured globals and other names with no declaration in the file are captured, but they already exist when the module loads, so they're safe. `declare` statements, TypeScript's and Flow's, are erased at build time and never reported.
+
+Flow types are different inside a worklet: the plugin captures a name in a Flow annotation there like any other, so the rule checks it. Outside a worklet, a Flow `typeof snap` above a worklet declaration is erased and isn't reported.
+
+A worklet with a `'no-worklet-closure'` directive captures nothing in the plugin's default mode, so it isn't checked.
 
 What the rule can't see is listed in the README under Limitations.
 

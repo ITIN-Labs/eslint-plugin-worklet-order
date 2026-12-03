@@ -4,8 +4,8 @@ import type * as ESTree from 'estree';
 type FunctionNode = (ESTree.FunctionDeclaration | ESTree.FunctionExpression | ESTree.ArrowFunctionExpression) &
   Rule.NodeParentExtension;
 
-// The worklets Babel plugin skips identifiers inside type positions when it builds a closure.
-// ESLint's own types don't know these TypeScript node types, so they're compared as strings.
+// The worklets Babel plugin skips identifiers inside TypeScript type positions when it builds a
+// closure. ESLint's own types don't know these node types, so they're compared as strings.
 const TYPE_POSITIONS = new Set([
   'TSTypeAnnotation',
   'TSTypeQuery',
@@ -16,6 +16,9 @@ const TYPE_POSITIONS = new Set([
   'TSTypeParameterDeclaration',
   'TSClassImplements',
 ]);
+// Outside a worklet, Flow's `typeof x` is erased too. Inside one it isn't: the plugin skips only
+// TypeScript's types, so a name in a Flow annotation there is captured like any other.
+const ERASED_OUTSIDE_WORKLETS = new Set([...TYPE_POSITIONS, 'TypeofTypeAnnotation']);
 
 export const rule: Rule.RuleModule = {
   meta: {
@@ -57,7 +60,7 @@ export const rule: Rule.RuleModule = {
         if (variable.defs.some((def) => def.node === node)) continue;
         // JSX names aren't captured by the plugin outside its bundle mode.
         const identifier = reference.identifier;
-        if (identifier.type === 'JSXIdentifier' || isInTypePosition(identifier, node)) continue;
+        if (identifier.type === 'JSXIdentifier' || isInTypePosition(identifier, node, TYPE_POSITIONS)) continue;
         if (isAssignmentTarget(identifier as Rule.Node)) continue;
 
         const ready = readyAt(variable, isWorklet);
@@ -89,7 +92,9 @@ export const rule: Rule.RuleModule = {
           const node = reference.identifier as Rule.Node;
           if (range(node)[0] >= declared) continue;
           // An export list only links the binding; it doesn't read it.
-          if (node.parent?.type === 'ExportSpecifier' || isInTypePosition(node, program)) continue;
+          if (node.parent?.type === 'ExportSpecifier' || isInTypePosition(node, program, ERASED_OUTSIDE_WORKLETS)) {
+            continue;
+          }
           if (!runsAtLoad(node)) continue;
           context.report({ node, messageId: 'usedAbove', data: { name: variable.name } });
           break;
@@ -179,8 +184,10 @@ function isModuleVariable(variable: Scope.Variable): boolean {
 function readyAt(variable: Scope.Variable, isWorklet: (node: ESTree.Function) => boolean): number | undefined {
   let ready: number | undefined;
   for (const def of variable.defs) {
-    // Imports are set before any code runs, and ambient declarations are erased.
-    if (def.type === 'ImportBinding' || isAmbient(def)) return undefined;
+    // Imports are set before any code runs.
+    if (def.type === 'ImportBinding') return undefined;
+    // Ambient declarations are erased, which leaves any real declaration of the same name to count.
+    if (isAmbient(def)) continue;
     // A function declaration is hoisted with its value, unless it's a worklet: the Babel plugin
     // turns those into `const name = factory(...)`, which isn't set until that line runs.
     if (def.type === 'FunctionName' && def.node.type === 'FunctionDeclaration' && !isWorklet(def.node)) {
@@ -194,6 +201,8 @@ function readyAt(variable: Scope.Variable, isWorklet: (node: ESTree.Function) =>
 
 /** `declare const`, `declare function` and the rest: types only, gone at run time. */
 function isAmbient(def: Scope.Definition): boolean {
+  // Flow has a node type for each, such as DeclareVariable.
+  if ((def.node.type as string).startsWith('Declare')) return true;
   return Boolean((def.node as { declare?: boolean }).declare || (def.parent as { declare?: boolean } | null)?.declare);
 }
 
@@ -219,9 +228,9 @@ function isAssignmentTarget(identifier: Rule.Node): boolean {
   }
 }
 
-function isInTypePosition(identifier: ESTree.Node, until: ESTree.Node): boolean {
+function isInTypePosition(identifier: ESTree.Node, until: ESTree.Node, positions: Set<string>): boolean {
   for (let node: Rule.Node | null = (identifier as Rule.Node).parent; node && node !== until; node = node.parent) {
-    if (TYPE_POSITIONS.has(node.type)) return true;
+    if (positions.has(node.type)) return true;
   }
   return false;
 }

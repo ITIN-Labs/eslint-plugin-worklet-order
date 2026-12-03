@@ -62,7 +62,7 @@ Module-level code that uses a worklet function declared further down, outside an
 
 Files that start with a `'worklet'` directive are understood too: there the plugin makes every top-level function a worklet, so plain function declarations lose their hoisting as well.
 
-It doesn't report imports, configured globals, plain function declarations in ordinary files (they're hoisted with their value), `declare` statements, a named worklet calling itself, worklets marked `'no-worklet-closure'`, uses only in TypeScript types, assignments to a variable (`x = 1`, `x += 1`, destructuring), JSX element names, or anything shadowed by a local name. The details and more examples are in [the rule's docs](docs/rules/no-capture-before-define.md).
+It doesn't report imports, configured globals, plain function declarations in ordinary files (they're hoisted with their value), `declare` statements, a named worklet calling itself, worklets marked `'no-worklet-closure'`, uses only in TypeScript types or in a Flow `typeof` outside a worklet, assignments to a variable (`x = 1`, `x += 1`, destructuring), JSX element names, or anything shadowed by a local name. The details and more examples are in [the rule's docs](docs/rules/no-capture-before-define.md).
 
 ## How it compares
 
@@ -79,6 +79,7 @@ What the rule doesn't catch, or can't:
 - Bindings declared inside a module-level block, like `if (x) { const L = 1; }`. Only bindings at the top of the module are checked.
 - A named `export default function snap() { 'worklet'; ... }`. The plugin replaces it with `export default factory(...)`, so the name `snap` stops existing inside the file. The rule doesn't report uses of it.
 - Worklets that call each other in a cycle. No order works, since each captures the other when it's defined; the rule reports one of them. Pass one in as an argument, or merge them.
+- Flow types inside a worklet. The plugin skips TypeScript's types when it works out what a worklet captures, but not Flow's, so a type alias or imported type named in an annotation inside a worklet, its parameters and return type included, is captured, and the build erases it: a `ReferenceError` when the worklet is defined. The rule reports this only when the type is declared further down with `type`, `opaque type` or `interface` (not `declare type`), and then its advice to move the declaration doesn't help.
 - Worklet classes (a class in a worklet file, or one with `__workletClass`), and worklet methods, which the plugin turns into instance fields created per instance.
 - One file at a time, so it can't follow a capture into another module. Imports are always safe for this reason.
 - Values that change. A `let` reassigned after the worklet is defined stays at its old value inside the worklet, which is a different problem.
@@ -92,7 +93,7 @@ The rule only reads the code ESLint gives it, and never uses the network. When i
 
 ## Status and versioning
 
-The RuleTester tests cover every case above, with TypeScript cases through typescript-eslint's parser, and check the recommended config end to end. A property-based test runs the rule on 500 generated modules each run, with nested and shadowed uses, and compares it with an oracle that restates the rule's position logic, so it checks the scope handling but can't catch a wrong model of the plugin. A differential test covers that: it runs the real worklets Babel plugin on every test input and checks that the rule reports exactly the captures and early uses Babel's output has. It needs the plugin, which isn't a dev dependency because it pulls in react-native, so CI installs it: a fixed version on every pull request, and the newest release weekly. A plain `npm test` skips it. CI runs the rest on Node 22, 24 and 26 with ESLint 10, and on ESLint 9.0.
+The RuleTester tests cover every case above, with TypeScript cases through typescript-eslint's parser and Flow cases through hermes-eslint, and check the recommended config end to end. A property-based test runs the rule on 500 generated modules each run, with nested and shadowed uses, and compares it with an oracle that restates the rule's position logic, so it checks the scope handling but can't catch a wrong model of the plugin. A differential test covers that: it runs the real worklets Babel plugin on every test input and checks that the rule reports exactly the captures and early uses Babel's output has. It needs the plugin, which isn't a dev dependency because it pulls in react-native, so CI installs it: a fixed version on every pull request, and the newest release weekly. A plain `npm test` skips it. CI runs the rest on Node 22, 24 and 26 with ESLint 10, and on ESLint 9.0.
 
 Versions are 0.x until the rule has settled. A minor release can report new cases or change messages, and says so in the changelog; a patch release only fixes false positives or crashes. 1.0 will come when:
 

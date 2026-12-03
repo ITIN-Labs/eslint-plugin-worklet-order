@@ -1,6 +1,7 @@
 // The rule's test inputs, shared by the RuleTester tests and the differential test against the
 // real Babel plugin.
-import type { RuleTester } from 'eslint';
+import { createRequire } from 'node:module';
+import type { Linter, RuleTester } from 'eslint';
 import tseslint from 'typescript-eslint';
 
 export const later = (worklet: string, name: string) => ({ messageId: 'later', data: { worklet, name } });
@@ -399,6 +400,52 @@ export const tsCases: { valid: RuleTester.ValidTestCase[]; invalid: RuleTester.I
       code: `function a(): number { 'worklet'; return N.x; }\nnamespace N { export const x = 1; }`,
       languageOptions: ts,
       errors: [later("Worklet 'a'", 'N')],
+    },
+  ],
+};
+
+// hermes-eslint ships no type declarations.
+export const flowParser = createRequire(import.meta.url)('hermes-eslint') as Linter.Parser;
+const flow = { parser: flowParser };
+
+// Inside a worklet the plugin skips only TypeScript's types, so a name in a Flow annotation there is
+// captured like any other.
+export const flowCases: { valid: RuleTester.ValidTestCase[]; invalid: RuleTester.InvalidTestCase[] } = {
+  valid: [
+    {
+      name: 'Flow: a worklet used above only in typeof',
+      code: `type Snap = typeof snap;\nconst s: typeof snap = () => 1;\nfunction snap() { 'worklet'; return 1; }`,
+      languageOptions: flow,
+    },
+    {
+      name: 'Flow: declare statements below are erased',
+      code: [
+        `function a() { 'worklet'; return f(X, new C()); }`,
+        `declare var X: number;`,
+        `declare function f(x: number, c: C): number;`,
+        `declare class C {}`,
+      ].join('\n'),
+      languageOptions: flow,
+    },
+  ],
+  invalid: [
+    {
+      name: 'Flow: typeof in an annotation inside a worklet is captured',
+      code: `function a() { 'worklet'; const y: typeof LATER = 1; return y; }\nconst LATER = 1;`,
+      languageOptions: flow,
+      errors: [later("Worklet 'a'", 'LATER')],
+    },
+    {
+      name: 'Flow: a class used as an annotation inside a worklet is captured',
+      code: `function a() { 'worklet'; const p: ?Point = null; return p; }\nclass Point {}`,
+      languageOptions: flow,
+      errors: [later("Worklet 'a'", 'Point')],
+    },
+    {
+      name: 'Flow: a declare function signature leaves the worklet below it unhoisted',
+      code: `const w = () => { 'worklet'; return foo(1); };\ndeclare function foo(x: number): number;\nfunction foo(x) { 'worklet'; return x; }`,
+      languageOptions: flow,
+      errors: [later("Worklet 'w'", 'foo')],
     },
   ],
 };

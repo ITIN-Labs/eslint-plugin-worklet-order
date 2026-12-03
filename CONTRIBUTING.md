@@ -20,7 +20,7 @@ CI runs all of these on every pull request, plus CodeQL, a dependency audit and 
 CI also runs the differential test, which compares the rule with the real worklets Babel plugin on every case in `test/cases.ts`. `npm test` skips it unless the plugin is installed. To run it after changing the rule:
 
 ```sh
-npm install --no-save --legacy-peer-deps react-native-worklets@0.14.1 @babel/core@7.29.17 @babel/preset-typescript@7.29.17
+npm install --no-save --legacy-peer-deps react-native-worklets@0.14.1 @babel/core@7.29.17 @babel/preset-typescript@7.29.17 @babel/preset-flow@7.29.17
 DIFFERENTIAL=required node --test test/differential.test.ts
 ```
 
