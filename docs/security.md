@@ -18,7 +18,7 @@ Hangs and memory use. There are no regular expressions over source text. For eac
 
 False confidence. A missed case lets a crash ship. Defences: the rule follows the Babel plugin's own capture logic, the README lists what it doesn't check, and a differential test runs the real plugin on every test input, on each pull request and weekly against the newest plugin release, and checks the rule reports exactly what Babel's output shows. The property-based test only restates the rule's own position logic, so it guards the scope handling, not the model.
 
-Supply chain. No runtime dependencies (ESLint is a peer), a committed lockfile, `npm ci` in CI, `npm audit` of the dev dependencies on every pull request, failing at high severity, CodeQL, Dependabot, actions pinned to commit SHAs, no install scripts, and releases staged through npm trusted publishing, so each version goes live only when a maintainer approves it with 2FA.
+Supply chain. No runtime dependencies (ESLint is a peer), a committed lockfile, `npm ci` in CI, `npm audit` of the dev dependencies on every pull request, failing at high severity, CodeQL, Dependabot, actions pinned to commit SHAs, no install scripts, and releases staged through npm trusted publishing, so each version goes live only when a maintainer approves it with 2FA. Trusted publishing also gives each release a provenance attestation linking it to the workflow run that built it. The exception is 0.1.0, which a maintainer published by hand before the trusted publisher could be set up, so it has no attestation; every later release is published by the workflow.
 
 ## What leaves the machine
 
