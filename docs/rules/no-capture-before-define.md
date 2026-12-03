@@ -96,6 +96,33 @@ function snap() {
 
 In a file whose first lines include a `'worklet'` directive, the plugin makes every top-level function a worklet, including plain function declarations, arrow functions with expression bodies and the methods of top-level objects. The rule treats them the same way.
 
+## Worklets without a directive
+
+The plugin also adds the directive itself to functions passed to calls it knows. The rule follows it for these:
+
+- The first argument of `useAnimatedStyle`, `useAnimatedProps`, `useDerivedValue`, `useFrameCallback`, `useAnimatedScrollHandler`, `createAnimatedPropAdapter`, `runOnUI`, `scheduleOnUI`, `runOnUISync`, `runOnUIAsync` and `executeOnUIRuntimeSync`.
+- The first and second arguments of `useAnimatedReaction`.
+- The callbacks of animations: the third and fourth arguments of `withTiming` and `withSpring`, the second of `withDecay` and the fourth of `withRepeat`.
+- The second argument of `runOnRuntime`, `runOnRuntimeSync`, `runOnRuntimeAsync`, `scheduleOnRuntime`, their `WithId` forms and `createWorkletRuntime`.
+- Every argument of a gesture callback (`onBegin`, `onStart`, `onUpdate`, `onChange`, `onEnd`, `onFinalize`, `onTouchesDown`, `onTouchesMove`, `onTouchesUp`, `onTouchesCancelled`) on a chain that starts with `Gesture.Pan()` or another gesture, like `Gesture.Pan().minDistance(4).onEnd(...)`.
+
+As with the plugin, a call counts by its name alone, whether it's called directly or as a method like `Animated.useDerivedValue(...)`, but not as part of an optional chain (`api?.runOnUI(...)`). The function can be written inline, or passed by the name of a function declaration or of a variable that's set to a function and never assigned again. The call can be anywhere in the file, inside a component too: the plugin adds the directives before it transforms anything, so `useAnimatedStyle(styleFn)` in a component makes the module-level `function styleFn` a worklet, which then captures when the module loads and loses its hoisting.
+
+```js
+function styleFn() {
+  return { opacity: OPACITY }; // OPACITY isn't set yet when styleFn becomes a worklet
+}
+const OPACITY = 0.5;
+
+export function Card() {
+  return useAnimatedStyle(styleFn); // makes styleFn a worklet
+}
+```
+
+An inline function only matters at module level, as in `export const pan = Gesture.Pan().onEnd(() => ...)`. Inside a component it's created when the component renders.
+
+These lists come from react-native-worklets 0.14.1. The cases the plugin makes worklets of that the rule doesn't follow are in the README under Limitations.
+
 ## What it allows
 
 ```js

@@ -16,7 +16,7 @@ Run all of them before handing a change back. CI runs the same ones.
 
 ## Layout
 
-- `src/rule.ts`: the `no-capture-before-define` rule. `src/index.ts` exports the plugin and its recommended config.
+- `src/rule.ts`: the `no-capture-before-define` rule, with three lists copied from the Babel plugin that the differential test compares with it. `src/index.ts` exports the plugin and its recommended config.
 - `test/cases.ts`: shared valid and invalid cases. `test/rule.test.ts` runs them through ESLint's RuleTester; `test/differential.test.ts` checks the same cases against the real worklets Babel plugin.
 - `docs/rules/no-capture-before-define.md`: the rule's documentation. Keep it in step with the rule.
 - `docs/architecture.md` and `docs/security.md`: how it works and the threat model.

@@ -404,6 +404,100 @@ export const tsCases: { valid: RuleTester.ValidTestCase[]; invalid: RuleTester.I
   ],
 };
 
+// Functions the plugin makes worklets without a directive: those passed to its known hooks and
+// callbacks, inline or by name, from anywhere in the file.
+export const autoCases: { valid: RuleTester.ValidTestCase[]; invalid: RuleTester.InvalidTestCase[] } = {
+  valid: [
+    {
+      name: 'auto: a callback passed inside a component is created when it renders',
+      code: `export function Card() { return useAnimatedStyle(() => ({ opacity: LATER })); }\nconst LATER = 1;`,
+    },
+    {
+      name: 'auto: everything a function passed by name uses is above it',
+      code: `const O = 1;\nfunction styleFn() { return { opacity: O }; }\nexport function Card() { return useAnimatedStyle(styleFn); }`,
+    },
+    {
+      name: 'auto: a variable assigned again is not followed',
+      code: `let style = () => ({ opacity: LATER });\nstyle = () => ({});\nexport function Card() { return useAnimatedStyle(style); }\nconst LATER = 1;`,
+    },
+    {
+      name: 'auto: only the argument positions the plugin knows',
+      code: `const t = withTiming(() => LATER, () => LATER);\nconst LATER = 1;`,
+    },
+    {
+      name: 'auto: not in an optional chain',
+      code: `api?.runOnUI(() => LATER);\nconst LATER = 1;`,
+    },
+    {
+      name: 'auto: a callback method on something that is not a gesture',
+      code: `const b = builder.onEnd(() => LATER);\nconst LATER = 1;`,
+    },
+    {
+      name: 'auto: a function wrapped in a type assertion is not followed',
+      code: `function f(): number { return LATER; }\nconst LATER = 1;\nexport function Card() { runOnUI(f as () => number); }`,
+      languageOptions: ts,
+    },
+  ],
+  invalid: [
+    {
+      name: 'auto: a function declaration passed by name to a hook',
+      code: `function styleFn() { return { opacity: OPACITY }; }\nconst OPACITY = 0.5;\nexport function Card() { return useAnimatedStyle(styleFn); }`,
+      errors: [later("Worklet 'styleFn'", 'OPACITY')],
+    },
+    {
+      name: 'auto: an arrow function passed by name to a hook on an object',
+      code: `const derive = () => LATER;\nexport function Card() { return Animated.useDerivedValue(derive); }\nconst LATER = 1;`,
+      errors: [later("Worklet 'derive'", 'LATER')],
+    },
+    {
+      name: 'auto: a let that is never assigned again',
+      code: `let react = () => LATER;\nexport function Card() { useAnimatedReaction(() => 0, react); }\nconst LATER = 1;`,
+      errors: [later("Worklet 'react'", 'LATER')],
+    },
+    {
+      name: 'auto: an inline callback at module level',
+      code: `runOnUI(() => LATER)();\nconst LATER = 1;`,
+      errors: [later('This worklet', 'LATER')],
+    },
+    {
+      name: "auto: withTiming's callback",
+      code: `const t = withTiming(1, {}, () => LATER);\nconst LATER = 1;`,
+      errors: [later('This worklet', 'LATER')],
+    },
+    {
+      name: "auto: a runtime function's second argument",
+      code: `scheduleOnRuntime(runtime, () => LATER);\nconst LATER = 1;`,
+      errors: [later('This worklet', 'LATER')],
+    },
+    {
+      name: 'auto: a gesture callback at module level',
+      code: `export const pan = Gesture.Pan().minDistance(4).onEnd(() => LATER);\nconst LATER = 1;`,
+      errors: [later('This worklet', 'LATER')],
+    },
+    {
+      name: 'auto: a function passed by name to a gesture callback',
+      code: `function onTap() { return LATER; }\nconst LATER = 1;\nexport function Card() { return Gesture.Tap().onStart(onTap); }`,
+      errors: [later("Worklet 'onTap'", 'LATER')],
+    },
+    {
+      name: 'auto: a function passed by name loses its hoisting',
+      code: `function a() { 'worklet'; return b(); }\nfunction b() { return 1; }\nexport function Card() { runOnUI(b)(); }`,
+      errors: [later("Worklet 'a'", 'b')],
+    },
+    {
+      name: 'auto: module-level code reads a function passed by name further down',
+      code: `export const handlers = { onEnd: snap };\nfunction snap() { return 1; }\nexport function Card() { return useAnimatedStyle(snap); }`,
+      errors: [usedAbove('snap')],
+    },
+    {
+      name: 'auto: an overloaded function passed by name',
+      code: `export function f(): number;\nexport function f() { return L; }\nconst L = 1;\nexport function Card() { runOnUI(f); }`,
+      languageOptions: ts,
+      errors: [later("Worklet 'f'", 'L')],
+    },
+  ],
+};
+
 // hermes-eslint ships no type declarations.
 export const flowParser = createRequire(import.meta.url)('hermes-eslint') as Linter.Parser;
 const flow = { parser: flowParser };

@@ -20,11 +20,13 @@
 // It can't judge a capture of a name that has no binding once types are stripped, such as a Flow
 // type alias used inside a worklet, and it skips inputs with JSX.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { describe, it } from 'node:test';
 import { Linter, type RuleTester } from 'eslint';
 import plugin from '../src/index.ts';
-import { flowCases, flowParser, jsCases, tsCases } from './cases.ts';
+import { GESTURE_CALLBACKS, GESTURE_OBJECTS, WORKLET_ARGUMENTS } from '../src/rule.ts';
+import { autoCases, flowCases, flowParser, jsCases, tsCases } from './cases.ts';
 
 interface BabelNode {
   type: string;
@@ -154,7 +156,7 @@ function ruleReports(test: RuleTester.ValidTestCase) {
 }
 
 describe('no-capture-before-define against the Babel plugin', { skip: loaded ? false : 'plugin not installed' }, () => {
-  const all = [jsCases, tsCases, flowCases].flatMap((cases) => [...cases.valid, ...cases.invalid]);
+  const all = [jsCases, tsCases, flowCases, autoCases].flatMap((cases) => [...cases.valid, ...cases.invalid]);
   for (const test of all) {
     // The plugin parses each worklet's source again without JSX, which a real app's React preset
     // has already compiled away; that's outside what this test sets up.
@@ -165,4 +167,31 @@ describe('no-capture-before-define against the Babel plugin', { skip: loaded ? f
       assert.deepEqual(ruleReports(test), truth);
     });
   }
+
+  // The cases above try a few of the calls; this checks the whole lists against the plugin's.
+  it('knows the same calls without a directive as the plugin', () => {
+    assert.ok(loaded);
+    const bundle = readFileSync(loaded.workletsPlugin, 'utf8');
+    const changed =
+      'The plugin changed: update the lists in src/rule.ts and add cases, or fix this check if only the bundle did.';
+    const args = [...listIn(bundle, 'reanimatedFunctionArgsToWorkletize').matchAll(/\["(\w+)", \[([\d, ]*)\]\]/g)];
+    const argsMap = new Map(args.map(([, name = '', positions = '']) => [name, positions.split(',').map(Number)]));
+    assert.deepEqual(argsMap, WORKLET_ARGUMENTS, changed);
+    assert.deepEqual(strings(listIn(bundle, 'gestureHandlerGestureObjects')), GESTURE_OBJECTS, changed);
+    assert.deepEqual(strings(listIn(bundle, 'gestureHandlerBuilderMethods')), GESTURE_CALLBACKS, changed);
+  });
 });
+
+/** The source of a `new Set([...])` or `new Map([...])` the plugin's bundle assigns to `name`. */
+function listIn(bundle: string, name: string): string {
+  const list = new RegExp(`${name} = (?:/\\* @__PURE__ \\*/ )?new (?:Set|Map)\\(\\[([\\s\\S]*?)\\]\\);`).exec(bundle);
+  assert.ok(
+    list?.[1],
+    `${name} isn't in the plugin's bundle; compare the lists in src/rule.ts with the plugin by hand.`,
+  );
+  return list[1];
+}
+
+function strings(source: string): Set<string> {
+  return new Set([...source.matchAll(/"(\w+)"/g)].map(([, value = '']) => value));
+}

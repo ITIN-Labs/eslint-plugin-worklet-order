@@ -20,6 +20,67 @@ const TYPE_POSITIONS = new Set([
 // TypeScript's types, so a name in a Flow annotation there is captured like any other.
 const ERASED_OUTSIDE_WORKLETS = new Set([...TYPE_POSITIONS, 'TypeofTypeAnnotation']);
 
+// Calls whose function arguments the plugin makes worklets without a directive, with the argument
+// positions it looks at, and the gesture chains whose callbacks it does the same for. Copied from
+// react-native-worklets 0.14.1: reanimatedFunctionArgsToWorkletize in autoworkletization.ts, and
+// gestureHandlerGestureObjects and gestureHandlerBuilderMethods in
+// gestureHandlerAutoworkletization.ts, both under plugin/src in its repository and bundled into
+// plugin/index.js in the package. The differential test compares them with the installed plugin's
+// bundle, so the weekly run against its newest release fails when they change.
+export const WORKLET_ARGUMENTS = new Map([
+  ['useFrameCallback', [0]],
+  ['useAnimatedStyle', [0]],
+  ['useAnimatedProps', [0]],
+  ['createAnimatedPropAdapter', [0]],
+  ['useDerivedValue', [0]],
+  ['useAnimatedScrollHandler', [0]],
+  ['useAnimatedReaction', [0, 1]],
+  ['withTiming', [2, 3]],
+  ['withSpring', [2, 3]],
+  ['withDecay', [1]],
+  ['withRepeat', [3]],
+  ['runOnUI', [0]],
+  ['executeOnUIRuntimeSync', [0]],
+  ['scheduleOnUI', [0]],
+  ['runOnUISync', [0]],
+  ['runOnUIAsync', [0]],
+  ['runOnRuntime', [1]],
+  ['runOnRuntimeSync', [1]],
+  ['runOnRuntimeAsync', [1]],
+  ['scheduleOnRuntime', [1]],
+  ['runOnRuntimeSyncWithId', [1]],
+  ['runOnRuntimeAsyncWithId', [1]],
+  ['scheduleOnRuntimeWithId', [1]],
+  ['createWorkletRuntime', [1]],
+]);
+export const GESTURE_OBJECTS = new Set([
+  'Tap',
+  'Pan',
+  'Pinch',
+  'Rotation',
+  'Fling',
+  'LongPress',
+  'ForceTouch',
+  'Native',
+  'Manual',
+  'Race',
+  'Simultaneous',
+  'Exclusive',
+  'Hover',
+]);
+export const GESTURE_CALLBACKS = new Set([
+  'onBegin',
+  'onStart',
+  'onEnd',
+  'onFinalize',
+  'onUpdate',
+  'onChange',
+  'onTouchesDown',
+  'onTouchesMove',
+  'onTouchesUp',
+  'onTouchesCancelled',
+]);
+
 export const rule: Rule.RuleModule = {
   meta: {
     type: 'problem',
@@ -41,8 +102,47 @@ export const rule: Rule.RuleModule = {
   create(context) {
     const { sourceCode } = context;
     const program = sourceCode.ast as ESTree.Program;
-    const fileWorklets = workletFileFunctions(program);
-    const isWorklet = (node: ESTree.Function) => fileWorklets.has(node) || directives(node).includes('worklet');
+    // Worklets without a directive of their own: a worklet file's functions, and the functions
+    // passed to the calls above, added as the calls are visited.
+    const workletized = workletFileFunctions(program);
+    const isWorklet = (node: ESTree.Function) => workletized.has(node) || directives(node).includes('worklet');
+    const functions: FunctionNode[] = [];
+
+    function markCallbacks(call: ESTree.CallExpression): void {
+      const { callee } = call;
+      const name =
+        callee.type === 'Identifier'
+          ? callee.name
+          : callee.type === 'MemberExpression' && callee.property.type === 'Identifier'
+            ? callee.property.name
+            : undefined;
+      // The plugin doesn't look at calls in an optional chain.
+      if (name === undefined || isOptional(call)) return;
+      const positions = WORKLET_ARGUMENTS.get(name);
+      const isGestureCallback =
+        callee.type === 'MemberExpression' && GESTURE_CALLBACKS.has(name) && hasGesture(callee.object);
+      call.arguments.forEach((argument, index) => {
+        if (!positions?.includes(index) && !isGestureCallback) return;
+        const worklet = functionPassed(argument);
+        if (worklet) workletized.add(worklet);
+      });
+    }
+
+    /** The function an argument is, or the one its name stands for, as far as the plugin follows it. */
+    function functionPassed(argument: ESTree.Node): ESTree.Function | undefined {
+      if (isFunctionExpression(argument)) return argument;
+      if (argument.type !== 'Identifier') return undefined;
+      const variable = sourceCode.getScope(argument).references.find((r) => r.identifier === argument)?.resolved;
+      // TypeScript's overload signatures are erased; the plugin sees only the implementation.
+      const defs = variable?.defs.filter((d) => (d.node.type as string) !== 'TSDeclareFunction');
+      const def = defs?.length === 1 ? defs[0] : undefined;
+      if (def?.type === 'FunctionName' && def.node.type === 'FunctionDeclaration') return def.node;
+      // A variable that keeps the function it starts with. The plugin also follows one that's
+      // assigned again, to its last assignment; that isn't followed here.
+      const init = def?.type === 'Variable' ? def.node.init : undefined;
+      const reassigned = variable?.references.some((r) => r.isWrite() && !r.init);
+      return init && isFunctionExpression(init) && !reassigned ? init : undefined;
+    }
 
     function check(node: FunctionNode): void {
       if (!isWorklet(node) || !runsAtLoad(node)) return;
@@ -103,10 +203,15 @@ export const rule: Rule.RuleModule = {
     }
 
     return {
-      FunctionDeclaration: check,
-      FunctionExpression: check,
-      ArrowFunctionExpression: check,
-      'Program:exit': checkUsesAbove,
+      CallExpression: markCallbacks,
+      ':function'(node: FunctionNode) {
+        functions.push(node);
+      },
+      // A call further down the file can make a function above it a worklet, so the checks wait.
+      'Program:exit'() {
+        functions.forEach(check);
+        checkUsesAbove();
+      },
     };
   },
 };
@@ -119,6 +224,28 @@ function directives(node: ESTree.Function): string[] {
     found.push((statement as ESTree.Directive).directive);
   }
   return found;
+}
+
+function isFunctionExpression(node: ESTree.Node): node is ESTree.FunctionExpression | ESTree.ArrowFunctionExpression {
+  return node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression';
+}
+
+/** Part of an optional chain from its first `?.` on. */
+function isOptional(node: ESTree.Node): boolean {
+  if (node.type !== 'CallExpression' && node.type !== 'MemberExpression') return false;
+  return node.optional || isOptional(node.type === 'CallExpression' ? node.callee : node.object);
+}
+
+/** A chain of method calls with `Gesture.Pan()`, or another gesture, somewhere along it. */
+function hasGesture(node: ESTree.Node): boolean {
+  if (node.type !== 'CallExpression' || node.callee.type !== 'MemberExpression') return false;
+  const { object, property } = node.callee;
+  const isGesture =
+    object.type === 'Identifier' &&
+    object.name === 'Gesture' &&
+    property.type === 'Identifier' &&
+    GESTURE_OBJECTS.has(property.name);
+  return isGesture || hasGesture(object);
 }
 
 /**
