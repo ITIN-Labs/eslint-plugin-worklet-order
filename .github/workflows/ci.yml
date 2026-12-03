@@ -109,7 +109,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: npm audit --omit=dev --audit-level=high
+      # The package has no runtime dependencies, so this is about the dev ones, which run in CI and
+      # on contributors' machines.
+      - run: npm audit --audit-level=high
 
   hygiene:
     runs-on: ubuntu-latest
