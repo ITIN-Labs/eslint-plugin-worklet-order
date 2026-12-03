@@ -25,6 +25,8 @@ const workletOrder = require('@itin-labs/eslint-plugin-worklet-order').default;
 module.exports = [workletOrder.configs.recommended];
 ```
 
+It needs ESLint 9 or later with a flat config (the older `.eslintrc` format isn't supported) and Node 22.12 or later. ESLint lints only `.js`, `.mjs` and `.cjs` files unless a config entry names others, so `.ts` and `.tsx` files need an entry with a TypeScript parser, such as typescript-eslint's, in front of this one.
+
 It's for anyone writing worklets as plain functions at the top of a module, which is the usual way to share math between gesture handlers and animated styles.
 
 ## The problem
