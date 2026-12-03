@@ -3,11 +3,22 @@
 // runs this with DIFFERENTIAL=required: a fixed version on pull requests, the newest release
 // weekly. Without the plugin the test skips itself; CONTRIBUTING.md has the install command.
 //
-// Ground truth comes from Babel's output: each worklet becomes `factory([captured...])`. A capture
-// is unsafe when the captured binding is set after that call (imports and hoisted functions never
-// are). A use above a worklet is unsafe when module-level code reads a binding the plugin turned
-// into `const name = factory(...)` before that line. What both sides share is the idea of code that
-// runs at load: not inside a function, and not in a non-static class field.
+// The oracle reads Babel's output without running it. Which names each worklet captures comes
+// straight from the plugin: each worklet becomes `factory([captured...])`. Whether a capture is
+// unsafe is the oracle's own judgement: the captured binding is set after that call (imports and
+// hoisted functions never are). A use above a worklet is unsafe when module-level code reads a
+// binding the plugin turned into `const name = factory(...)` before that line. What both sides
+// share is the idea of code that runs at load: not inside a function, and not in a non-static class
+// field. It compares the sets of names reported, not which worklet reported them or where.
+//
+// So the oracle is a heuristic too, and it's known to be wrong in these cases, where the rule is
+// right (checked by running the output); none of them is in cases.ts:
+// - `var f` and `function f` below a worklet in a script: it sees a `var`, not the hoisted function.
+// - a static field's worklet reading its own class: the class name is already set inside the body.
+// - a worklet in a TypeScript namespace: the namespace becomes a function, which it doesn't count
+//   as running at load, though it's called right away.
+// It can't judge a capture of a name that has no binding once types are stripped, such as a Flow
+// type alias used inside a worklet, and it skips inputs with JSX.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { describe, it } from 'node:test';
