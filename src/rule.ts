@@ -58,6 +58,7 @@ export const rule: Rule.RuleModule = {
         // JSX names aren't captured by the plugin outside its bundle mode.
         const identifier = reference.identifier;
         if (identifier.type === 'JSXIdentifier' || isInTypePosition(identifier, node)) continue;
+        if (isAssignmentTarget(identifier as Rule.Node)) continue;
 
         const ready = readyAt(variable, isWorklet);
         if (ready === undefined || ready <= start) continue;
@@ -194,6 +195,28 @@ function readyAt(variable: Scope.Variable, isWorklet: (node: ESTree.Function) =>
 /** `declare const`, `declare function` and the rest: types only, gone at run time. */
 function isAmbient(def: Scope.Definition): boolean {
   return Boolean((def.node as { declare?: boolean }).declare || (def.parent as { declare?: boolean } | null)?.declare);
+}
+
+/**
+ * Written to, not read, the way Babel's `isReferenced` sees it, which is what the plugin captures
+ * by: the left of `=` or `+=`, and destructuring targets. A plain `for (x of ...)` target and
+ * `x++` count as reads.
+ */
+function isAssignmentTarget(identifier: Rule.Node): boolean {
+  // Every identifier in a `through` list has a parent.
+  const parent = identifier.parent as ESTree.Node & Rule.NodeParentExtension;
+  switch (parent.type) {
+    case 'AssignmentExpression':
+    case 'AssignmentPattern':
+      return parent.left === identifier;
+    case 'ArrayPattern':
+    case 'RestElement':
+      return true;
+    case 'Property':
+      return parent.value === identifier && parent.parent.type === 'ObjectPattern';
+    default:
+      return false;
+  }
 }
 
 function isInTypePosition(identifier: ESTree.Node, until: ESTree.Node): boolean {

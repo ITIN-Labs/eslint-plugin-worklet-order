@@ -113,6 +113,18 @@ export const jsCases: { valid: RuleTester.ValidTestCase[]; invalid: RuleTester.I
       name: 'a worklet used above it, but only inside a function that runs later',
       code: `export function Card() { return snap(); }\nfunction snap() { 'worklet'; return 1; }`,
     },
+    {
+      name: 'an assignment target is not captured',
+      code: `function a() { 'worklet'; LATER = 2; }\nlet LATER = 1;`,
+    },
+    {
+      name: 'a compound assignment target is not captured',
+      code: `function a() { 'worklet'; LATER += 2; }\nlet LATER = 1;`,
+    },
+    {
+      name: 'destructuring assignment targets are not captured',
+      code: `function a() { 'worklet'; [X = 0, ...Y] = []; ({ Z } = {}); }\nlet X, Y, Z;`,
+    },
   ],
   invalid: [
     {
@@ -146,6 +158,21 @@ export const jsCases: { valid: RuleTester.ValidTestCase[]; invalid: RuleTester.I
       name: 'a class defined below',
       code: `function a() { 'worklet'; return new Point(); }\nclass Point {}`,
       errors: [later("Worklet 'a'", 'Point')],
+    },
+    {
+      name: 'an increment reads the variable',
+      code: `function a() { 'worklet'; LATER++; }\nlet LATER = 1;`,
+      errors: [later("Worklet 'a'", 'LATER')],
+    },
+    {
+      name: 'a for-of target is captured',
+      code: `function a() { 'worklet'; for (LATER of [1]) {} }\nlet LATER = 1;`,
+      errors: [later("Worklet 'a'", 'LATER')],
+    },
+    {
+      name: 'a default value in a destructuring target is read',
+      code: `function a() { 'worklet'; let x; [x = LATER] = []; return x; }\nconst LATER = 1;`,
+      errors: [later("Worklet 'a'", 'LATER')],
     },
     {
       name: 'a default parameter is captured too',
