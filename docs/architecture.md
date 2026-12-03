@@ -20,6 +20,6 @@ Scope analysis over text matching: it handles shadowing, nested functions, every
 
 Source positions over control flow: module-level code runs top to bottom, so comparing positions is exact for it, and cheap. It's why the rule leaves alone worklets inside functions, where order isn't fixed.
 
-A differential test checks the model: it runs the real Babel plugin on the test inputs and compares the captures in its output with the rule's reports. The plugin isn't a dev dependency because its peers include react-native, so the test runs weekly in CI and skips itself elsewhere.
+A differential test checks the model: it runs the real Babel plugin on the test inputs and compares the captures in its output with the rule's reports. The plugin isn't a dev dependency because its peers include react-native, so CI installs it for the test, a fixed version on pull requests and the newest release weekly, and the test skips itself where the plugin is missing.
 
 The plugin's version comes from package.json at load time, read with `createRequire`, so a release only has to bump one file.

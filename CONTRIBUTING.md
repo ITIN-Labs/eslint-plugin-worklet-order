@@ -17,6 +17,15 @@ npm run format      # fix formatting
 
 CI runs all of these on every pull request, plus CodeQL, a dependency audit and a check that no ignored files are tracked.
 
+CI also runs the differential test, which compares the rule with the real worklets Babel plugin on every case in `test/cases.ts`. `npm test` skips it unless the plugin is installed. To run it after changing the rule:
+
+```sh
+npm install --no-save --legacy-peer-deps react-native-worklets@0.14.1 @babel/core@7.29.17 @babel/preset-typescript@7.29.17
+DIFFERENTIAL=required node --test test/differential.test.ts
+```
+
+The versions are the ones in `.github/workflows/ci.yml`. A later `npm install` or `npm ci` removes them again.
+
 ## How changes are judged
 
 The simplest change that fully solves the problem wins. Before adding code, check whether it needs to exist, whether the codebase, Node or an existing dependency already does it, and whether it can be smaller. New options, files and dependencies each need a real use, not a possible one. Shortcuts are fine when they're marked with a `shortcut:` comment saying what was skipped and when it would matter.

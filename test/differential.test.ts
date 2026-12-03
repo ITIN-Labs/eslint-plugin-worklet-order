@@ -1,6 +1,7 @@
 // Compares the rule with the real worklets Babel plugin on every test input. The plugin isn't a dev
-// dependency because its peer dependencies include react-native; the weekly workflow installs it
-// with Babel 7 and runs this with DIFFERENTIAL=required. Elsewhere the test skips itself.
+// dependency because its peer dependencies include react-native. CI installs it with Babel 7 and
+// runs this with DIFFERENTIAL=required: a fixed version on pull requests, the newest release
+// weekly. Without the plugin the test skips itself; CONTRIBUTING.md has the install command.
 //
 // Ground truth comes from Babel's output: each worklet becomes `factory([captured...])`. A capture
 // is unsafe when the captured binding is set after that call (imports and hoisted functions never

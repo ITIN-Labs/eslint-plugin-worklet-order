@@ -28,7 +28,7 @@ Run all of them before handing a change back. CI runs the same ones.
 - No network access, telemetry or install scripts.
 - Anything with a branch, a loop or a parser gets a test, including the failure path. Use made-up data only.
 - If users will notice the change, add a changeset (`npm run changeset`).
-- The rule follows what the worklets Babel plugin actually does. When the two disagree, add the case to `test/cases.ts` and let the differential test decide, rather than reasoning from memory.
+- The rule follows what the worklets Babel plugin actually does. When the two disagree, add the case to `test/cases.ts` and let the differential test decide, rather than reasoning from memory. `npm test` skips that test unless the plugin is installed; CONTRIBUTING.md has the two commands that install and run it, and CI runs it on every pull request.
 - Write docs, comments, test names, error messages and commit messages the way the "Writing" section of CONTRIBUTING.md asks. Commit messages carry no tool attribution.
 
 ## Never commit
