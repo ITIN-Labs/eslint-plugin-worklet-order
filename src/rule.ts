@@ -28,10 +28,10 @@ export const rule: Rule.RuleModule = {
     schema: [],
     messages: {
       later:
-        "{{worklet}} captures '{{name}}' when it's defined, but '{{name}}' is set further down the file, so the worklet gets undefined. Move '{{name}}' above the worklet.",
-      self: "{{worklet}} captures '{{name}}' while '{{name}}' is still being set, so the worklet gets undefined. Don't refer to '{{name}}' inside its own value.",
+        "{{worklet}} captures '{{name}}' when it's defined, but '{{name}}' isn't set until further down the file. Move '{{name}}' above the worklet.",
+      self: "{{worklet}} captures '{{name}}' while '{{name}}' is still being set. Don't refer to '{{name}}' inside its own value.",
       usedAbove:
-        "'{{name}}' is a worklet, which the Babel plugin turns into a const that's only set where it's declared, further down the file, so it's undefined here. Move '{{name}}' above this line.",
+        "'{{name}}' is a worklet, which the Babel plugin turns into a const that's only set where it's declared, further down the file, so it isn't set yet here. Move '{{name}}' above this line.",
     },
   },
 

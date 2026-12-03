@@ -121,7 +121,7 @@ export const jsCases: { valid: RuleTester.ValidTestCase[]; invalid: RuleTester.I
       errors: [
         {
           message:
-            "Worklet 'a' captures 'b' when it's defined, but 'b' is set further down the file, so the worklet gets undefined. Move 'b' above the worklet.",
+            "Worklet 'a' captures 'b' when it's defined, but 'b' isn't set until further down the file. Move 'b' above the worklet.",
           line: 1,
           column: 34,
         },
@@ -233,7 +233,7 @@ export const jsCases: { valid: RuleTester.ValidTestCase[]; invalid: RuleTester.I
       errors: [
         {
           message:
-            "Worklet 'onEnd' captures 'handlers' while 'handlers' is still being set, so the worklet gets undefined. Don't refer to 'handlers' inside its own value.",
+            "Worklet 'onEnd' captures 'handlers' while 'handlers' is still being set. Don't refer to 'handlers' inside its own value.",
         },
       ],
     },
@@ -270,7 +270,7 @@ export const jsCases: { valid: RuleTester.ValidTestCase[]; invalid: RuleTester.I
       errors: [
         {
           message:
-            "'snap' is a worklet, which the Babel plugin turns into a const that's only set where it's declared, further down the file, so it's undefined here. Move 'snap' above this line.",
+            "'snap' is a worklet, which the Babel plugin turns into a const that's only set where it's declared, further down the file, so it isn't set yet here. Move 'snap' above this line.",
           line: 1,
           column: 34,
         },
