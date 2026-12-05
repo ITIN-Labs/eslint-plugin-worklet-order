@@ -16,7 +16,7 @@ Run all of them before handing a change back. CI runs the same ones.
 
 ## Layout
 
-- `src/rule.ts`: the `no-capture-before-define` rule. `src/index.ts` exports the plugin and its recommended config.
+- `src/rule.ts`: the `no-capture-before-define` rule, with three lists copied from the Babel plugin that the differential test compares with it. `src/index.ts` exports the plugin and its recommended config.
 - `test/cases.ts`: shared valid and invalid cases. `test/rule.test.ts` runs them through ESLint's RuleTester; `test/differential.test.ts` checks the same cases against the real worklets Babel plugin.
 - `docs/rules/no-capture-before-define.md`: the rule's documentation. Keep it in step with the rule.
 - `docs/architecture.md` and `docs/security.md`: how it works and the threat model.
@@ -28,7 +28,7 @@ Run all of them before handing a change back. CI runs the same ones.
 - No network access, telemetry or install scripts.
 - Anything with a branch, a loop or a parser gets a test, including the failure path. Use made-up data only.
 - If users will notice the change, add a changeset (`npm run changeset`).
-- The rule follows what the worklets Babel plugin actually does. When the two disagree, add the case to `test/cases.ts` and let the differential test decide, rather than reasoning from memory.
+- The rule follows what the worklets Babel plugin actually does. When the two disagree, add the case to `test/cases.ts` and let the differential test decide, rather than reasoning from memory. `npm test` skips that test unless the plugin is installed; CONTRIBUTING.md has the two commands that install and run it, and CI runs it on every pull request.
 - Write docs, comments, test names, error messages and commit messages the way the "Writing" section of CONTRIBUTING.md asks. Commit messages carry no tool attribution.
 
 ## Never commit

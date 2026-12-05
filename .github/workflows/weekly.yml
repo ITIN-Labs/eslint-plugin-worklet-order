@@ -31,7 +31,7 @@ jobs:
       - run: npm run build && npm run check:package
       # Compares the rule with the newest worklets Babel plugin. The plugin's peer dependencies
       # include react-native, so it's installed here without them, never as a dev dependency.
-      - run: npm install --no-save --ignore-scripts --legacy-peer-deps react-native-worklets@latest @babel/core@7 @babel/preset-typescript@7
+      - run: npm install --no-save --ignore-scripts --legacy-peer-deps react-native-worklets@latest @babel/core@7 @babel/preset-typescript@7 @babel/preset-flow@7
       - run: node --test test/differential.test.ts
         env:
           DIFFERENTIAL: required

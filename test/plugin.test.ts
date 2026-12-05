@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { describe, it } from 'node:test';
 import { ESLint, Linter } from 'eslint';
 import fc from 'fast-check';
@@ -9,6 +10,11 @@ describe('plugin', () => {
   it('names itself after package.json', () => {
     const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { name: string; version: string };
     assert.deepEqual(plugin.meta, { name: pkg.name, version: pkg.version });
+  });
+
+  it('is the default export of what require() returns, as the README shows for CommonJS configs', () => {
+    const required = createRequire(import.meta.url)('../src/index.ts') as { default: unknown };
+    assert.equal(required.default, plugin);
   });
 
   it('reports through the recommended config in a flat config', async () => {

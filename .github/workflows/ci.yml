@@ -57,6 +57,26 @@ jobs:
           ESLINT: ${{ matrix.eslint }}
       - run: npm test
 
+  # Checks the rule against the real worklets Babel plugin. The plugin's peer dependencies include
+  # react-native, so it isn't a dev dependency; it's installed here without them, at fixed versions
+  # so that a failure comes from the pull request. The weekly workflow uses the newest release.
+  differential:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm install --no-save --ignore-scripts --legacy-peer-deps react-native-worklets@0.14.1 @babel/core@7.29.17 @babel/preset-typescript@7.29.17 @babel/preset-flow@7.29.17
+      - run: node --test test/differential.test.ts
+        env:
+          DIFFERENTIAL: required
+
   package:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -89,7 +109,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: npm audit --omit=dev --audit-level=high
+      # The package has no runtime dependencies, so this is about the dev ones, which run in CI and
+      # on contributors' machines.
+      - run: npm audit --audit-level=high
 
   hygiene:
     runs-on: ubuntu-latest

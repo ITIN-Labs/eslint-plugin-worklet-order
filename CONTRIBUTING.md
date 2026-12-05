@@ -11,11 +11,20 @@ npm ci
 npm test            # tests with coverage
 npm run lint        # ESLint and Prettier
 npm run typecheck   # tsc, including the public type tests in test/types.check.ts
-npm run build && npm run check:package   # publint, are-the-types-wrong, size budget
+npm run build && npm run check:package   # publint
 npm run format      # fix formatting
 ```
 
 CI runs all of these on every pull request, plus CodeQL, a dependency audit and a check that no ignored files are tracked.
+
+CI also runs the differential test, which compares the rule with the real worklets Babel plugin on every case in `test/cases.ts`. `npm test` skips it unless the plugin is installed. To run it after changing the rule:
+
+```sh
+npm install --no-save --legacy-peer-deps react-native-worklets@0.14.1 @babel/core@7.29.17 @babel/preset-typescript@7.29.17 @babel/preset-flow@7.29.17
+DIFFERENTIAL=required node --test test/differential.test.ts
+```
+
+The versions are the ones in `.github/workflows/ci.yml`. A later `npm install` or `npm ci` removes them again.
 
 ## How changes are judged
 

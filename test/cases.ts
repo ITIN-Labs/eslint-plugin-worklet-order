@@ -1,6 +1,7 @@
 // The rule's test inputs, shared by the RuleTester tests and the differential test against the
 // real Babel plugin.
-import type { RuleTester } from 'eslint';
+import { createRequire } from 'node:module';
+import type { Linter, RuleTester } from 'eslint';
 import tseslint from 'typescript-eslint';
 
 export const later = (worklet: string, name: string) => ({ messageId: 'later', data: { worklet, name } });
@@ -113,6 +114,18 @@ export const jsCases: { valid: RuleTester.ValidTestCase[]; invalid: RuleTester.I
       name: 'a worklet used above it, but only inside a function that runs later',
       code: `export function Card() { return snap(); }\nfunction snap() { 'worklet'; return 1; }`,
     },
+    {
+      name: 'an assignment target is not captured',
+      code: `function a() { 'worklet'; LATER = 2; }\nlet LATER = 1;`,
+    },
+    {
+      name: 'a compound assignment target is not captured',
+      code: `function a() { 'worklet'; LATER += 2; }\nlet LATER = 1;`,
+    },
+    {
+      name: 'destructuring assignment targets are not captured',
+      code: `function a() { 'worklet'; [X = 0, ...Y] = []; ({ Z } = {}); }\nlet X, Y, Z;`,
+    },
   ],
   invalid: [
     {
@@ -121,7 +134,7 @@ export const jsCases: { valid: RuleTester.ValidTestCase[]; invalid: RuleTester.I
       errors: [
         {
           message:
-            "Worklet 'a' captures 'b' when it's defined, but 'b' is set further down the file, so the worklet gets undefined. Move 'b' above the worklet.",
+            "Worklet 'a' captures 'b' when it's defined, but 'b' isn't set until further down the file. Move 'b' above the worklet.",
           line: 1,
           column: 34,
         },
@@ -146,6 +159,21 @@ export const jsCases: { valid: RuleTester.ValidTestCase[]; invalid: RuleTester.I
       name: 'a class defined below',
       code: `function a() { 'worklet'; return new Point(); }\nclass Point {}`,
       errors: [later("Worklet 'a'", 'Point')],
+    },
+    {
+      name: 'an increment reads the variable',
+      code: `function a() { 'worklet'; LATER++; }\nlet LATER = 1;`,
+      errors: [later("Worklet 'a'", 'LATER')],
+    },
+    {
+      name: 'a for-of target is captured',
+      code: `function a() { 'worklet'; for (LATER of [1]) {} }\nlet LATER = 1;`,
+      errors: [later("Worklet 'a'", 'LATER')],
+    },
+    {
+      name: 'a default value in a destructuring target is read',
+      code: `function a() { 'worklet'; let x; [x = LATER] = []; return x; }\nconst LATER = 1;`,
+      errors: [later("Worklet 'a'", 'LATER')],
     },
     {
       name: 'a default parameter is captured too',
@@ -233,7 +261,7 @@ export const jsCases: { valid: RuleTester.ValidTestCase[]; invalid: RuleTester.I
       errors: [
         {
           message:
-            "Worklet 'onEnd' captures 'handlers' while 'handlers' is still being set, so the worklet gets undefined. Don't refer to 'handlers' inside its own value.",
+            "Worklet 'onEnd' captures 'handlers' while 'handlers' is still being set. Don't refer to 'handlers' inside its own value.",
         },
       ],
     },
@@ -270,7 +298,7 @@ export const jsCases: { valid: RuleTester.ValidTestCase[]; invalid: RuleTester.I
       errors: [
         {
           message:
-            "'snap' is a worklet, which the Babel plugin turns into a const that's only set where it's declared, further down the file, so it's undefined here. Move 'snap' above this line.",
+            "'snap' is a worklet, which the Babel plugin turns into a const that's only set where it's declared, further down the file, so it isn't set yet here. Move 'snap' above this line.",
           line: 1,
           column: 34,
         },
@@ -372,6 +400,146 @@ export const tsCases: { valid: RuleTester.ValidTestCase[]; invalid: RuleTester.I
       code: `function a(): number { 'worklet'; return N.x; }\nnamespace N { export const x = 1; }`,
       languageOptions: ts,
       errors: [later("Worklet 'a'", 'N')],
+    },
+  ],
+};
+
+// Functions the plugin makes worklets without a directive: those passed to its known hooks and
+// callbacks, inline or by name, from anywhere in the file.
+export const autoCases: { valid: RuleTester.ValidTestCase[]; invalid: RuleTester.InvalidTestCase[] } = {
+  valid: [
+    {
+      name: 'auto: a callback passed inside a component is created when it renders',
+      code: `export function Card() { return useAnimatedStyle(() => ({ opacity: LATER })); }\nconst LATER = 1;`,
+    },
+    {
+      name: 'auto: everything a function passed by name uses is above it',
+      code: `const O = 1;\nfunction styleFn() { return { opacity: O }; }\nexport function Card() { return useAnimatedStyle(styleFn); }`,
+    },
+    {
+      name: 'auto: a variable assigned again is not followed',
+      code: `let style = () => ({ opacity: LATER });\nstyle = () => ({});\nexport function Card() { return useAnimatedStyle(style); }\nconst LATER = 1;`,
+    },
+    {
+      name: 'auto: only the argument positions the plugin knows',
+      code: `const t = withTiming(() => LATER, () => LATER);\nconst LATER = 1;`,
+    },
+    {
+      name: 'auto: not in an optional chain',
+      code: `api?.runOnUI(() => LATER);\nconst LATER = 1;`,
+    },
+    {
+      name: 'auto: a callback method on something that is not a gesture',
+      code: `const b = builder.onEnd(() => LATER);\nconst LATER = 1;`,
+    },
+    {
+      name: 'auto: a function wrapped in a type assertion is not followed',
+      code: `function f(): number { return LATER; }\nconst LATER = 1;\nexport function Card() { runOnUI(f as () => number); }`,
+      languageOptions: ts,
+    },
+  ],
+  invalid: [
+    {
+      name: 'auto: a function declaration passed by name to a hook',
+      code: `function styleFn() { return { opacity: OPACITY }; }\nconst OPACITY = 0.5;\nexport function Card() { return useAnimatedStyle(styleFn); }`,
+      errors: [later("Worklet 'styleFn'", 'OPACITY')],
+    },
+    {
+      name: 'auto: an arrow function passed by name to a hook on an object',
+      code: `const derive = () => LATER;\nexport function Card() { return Animated.useDerivedValue(derive); }\nconst LATER = 1;`,
+      errors: [later("Worklet 'derive'", 'LATER')],
+    },
+    {
+      name: 'auto: a let that is never assigned again',
+      code: `let react = () => LATER;\nexport function Card() { useAnimatedReaction(() => 0, react); }\nconst LATER = 1;`,
+      errors: [later("Worklet 'react'", 'LATER')],
+    },
+    {
+      name: 'auto: an inline callback at module level',
+      code: `runOnUI(() => LATER)();\nconst LATER = 1;`,
+      errors: [later('This worklet', 'LATER')],
+    },
+    {
+      name: "auto: withTiming's callback",
+      code: `const t = withTiming(1, {}, () => LATER);\nconst LATER = 1;`,
+      errors: [later('This worklet', 'LATER')],
+    },
+    {
+      name: "auto: a runtime function's second argument",
+      code: `scheduleOnRuntime(runtime, () => LATER);\nconst LATER = 1;`,
+      errors: [later('This worklet', 'LATER')],
+    },
+    {
+      name: 'auto: a gesture callback at module level',
+      code: `export const pan = Gesture.Pan().minDistance(4).onEnd(() => LATER);\nconst LATER = 1;`,
+      errors: [later('This worklet', 'LATER')],
+    },
+    {
+      name: 'auto: a function passed by name to a gesture callback',
+      code: `function onTap() { return LATER; }\nconst LATER = 1;\nexport function Card() { return Gesture.Tap().onStart(onTap); }`,
+      errors: [later("Worklet 'onTap'", 'LATER')],
+    },
+    {
+      name: 'auto: a function passed by name loses its hoisting',
+      code: `function a() { 'worklet'; return b(); }\nfunction b() { return 1; }\nexport function Card() { runOnUI(b)(); }`,
+      errors: [later("Worklet 'a'", 'b')],
+    },
+    {
+      name: 'auto: module-level code reads a function passed by name further down',
+      code: `export const handlers = { onEnd: snap };\nfunction snap() { return 1; }\nexport function Card() { return useAnimatedStyle(snap); }`,
+      errors: [usedAbove('snap')],
+    },
+    {
+      name: 'auto: an overloaded function passed by name',
+      code: `export function f(): number;\nexport function f() { return L; }\nconst L = 1;\nexport function Card() { runOnUI(f); }`,
+      languageOptions: ts,
+      errors: [later("Worklet 'f'", 'L')],
+    },
+  ],
+};
+
+// hermes-eslint ships no type declarations.
+export const flowParser = createRequire(import.meta.url)('hermes-eslint') as Linter.Parser;
+const flow = { parser: flowParser };
+
+// Inside a worklet the plugin skips only TypeScript's types, so a name in a Flow annotation there is
+// captured like any other.
+export const flowCases: { valid: RuleTester.ValidTestCase[]; invalid: RuleTester.InvalidTestCase[] } = {
+  valid: [
+    {
+      name: 'Flow: a worklet used above only in typeof',
+      code: `type Snap = typeof snap;\nconst s: typeof snap = () => 1;\nfunction snap() { 'worklet'; return 1; }`,
+      languageOptions: flow,
+    },
+    {
+      name: 'Flow: declare statements below are erased',
+      code: [
+        `function a() { 'worklet'; return f(X, new C()); }`,
+        `declare var X: number;`,
+        `declare function f(x: number, c: C): number;`,
+        `declare class C {}`,
+      ].join('\n'),
+      languageOptions: flow,
+    },
+  ],
+  invalid: [
+    {
+      name: 'Flow: typeof in an annotation inside a worklet is captured',
+      code: `function a() { 'worklet'; const y: typeof LATER = 1; return y; }\nconst LATER = 1;`,
+      languageOptions: flow,
+      errors: [later("Worklet 'a'", 'LATER')],
+    },
+    {
+      name: 'Flow: a class used as an annotation inside a worklet is captured',
+      code: `function a() { 'worklet'; const p: ?Point = null; return p; }\nclass Point {}`,
+      languageOptions: flow,
+      errors: [later("Worklet 'a'", 'Point')],
+    },
+    {
+      name: 'Flow: a declare function signature leaves the worklet below it unhoisted',
+      code: `const w = () => { 'worklet'; return foo(1); };\ndeclare function foo(x: number): number;\nfunction foo(x) { 'worklet'; return x; }`,
+      languageOptions: flow,
+      errors: [later("Worklet 'w'", 'foo')],
     },
   ],
 };
